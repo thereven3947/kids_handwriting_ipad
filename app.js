@@ -2,6 +2,8 @@ const G = window.LetterGuides;
 const S = window.LetterScoring;
 const V = window.Vocabulary;
 const P = window.Phonics;
+const C = window.ChinesePractice;
+const L = window.PracticeLocales;
 const Speaker = window.Speaker;
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
@@ -21,6 +23,7 @@ const inkCanvas = document.getElementById("practice-canvas");
 const guideCtx = guideCanvas.getContext("2d");
 const inkCtx = inkCanvas.getContext("2d");
 const itemSelect = document.getElementById("item-select");
+const languageSelect = document.getElementById("language-select");
 const promptPicture = document.getElementById("prompt-picture");
 const targetLetterEl = document.getElementById("target-letter");
 const promptCaption = document.getElementById("prompt-caption");
@@ -39,16 +42,40 @@ const autoCheckInput = document.getElementById("auto-check");
 const installButton = document.getElementById("install-button");
 
 const state = {
+  language: "en",
   kind: "letter",
   letterIndex: 0,
   wordIndex: 0,
+  chineseIndex: 0,
   mode: "trace",
   tool: "pen",
   color: "#1E88E5",
   showZone: false,
   autoCheck: true,
   voiceName: "",
+  chineseVoiceName: "",
 };
+
+function t(key, values) {
+  return L.text(state.language, key, values);
+}
+
+function speechLanguage() {
+  return state.language === "zh-Hant" ? "zh-TW" : state.language === "zh-Hans" ? "zh-CN" : "en-US";
+}
+
+function applyTranslations() {
+  document.documentElement.lang = state.language;
+  document.title = t("title");
+  document.querySelectorAll("[data-i18n]").forEach((element) => {
+    element.textContent = t(element.dataset.i18n);
+  });
+  document.querySelectorAll("[data-i18n-aria]").forEach((element) => {
+    element.setAttribute("aria-label", t(element.dataset.i18nAria));
+  });
+  document.getElementById("character-kind-label").textContent = t(state.language === "en" ? "letters" : "characters");
+  document.getElementById("voice-label").textContent = t(state.language === "en" ? "englishVoice" : "mandarinVoice");
+}
 
 let layout = null;
 let strokes = []; // [{ color, points: [{x, y}] }] in current layout pixels
@@ -56,6 +83,7 @@ let activeStroke = null;
 let activePointerId = null;
 let lastPenTime = 0;
 let cellResults = null;
+let retryGuides = new Set();
 let pendingJudgement = null;
 let feedbackTimer = null;
 let feedbackVisible = false;
@@ -66,10 +94,10 @@ let deferredPrompt = null;
 function loadPreferences() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-    ["kind", "mode", "color", "voiceName"].forEach((key) => {
+    ["language", "kind", "mode", "color", "voiceName", "chineseVoiceName"].forEach((key) => {
       if (typeof saved[key] === "string") state[key] = saved[key];
     });
-    ["letterIndex"].forEach((key) => {
+    ["letterIndex", "chineseIndex"].forEach((key) => {
       if (Number.isInteger(saved[key])) state[key] = saved[key];
     });
     const savedWord = V.words.findIndex((entry) => entry.word === saved.word);
@@ -81,9 +109,11 @@ function loadPreferences() {
     // Ignore unreadable preferences.
   }
   if (!["letter", "word"].includes(state.kind)) state.kind = "letter";
+  if (!["en", "zh-Hant", "zh-Hans"].includes(state.language)) state.language = "en";
   if (!HINTS[state.mode]) state.mode = "trace";
   state.letterIndex = Math.min(Math.max(0, state.letterIndex), LETTERS.length - 1);
   state.wordIndex = Math.min(Math.max(0, state.wordIndex), V.words.length - 1);
+  state.chineseIndex = Math.min(Math.max(0, state.chineseIndex), C.entries(state.kind, state.language).length - 1);
 }
 
 // Optional links such as ?kind=word&word=cat&mode=both or ?letter=B&mode=write.
@@ -107,9 +137,9 @@ function applyUrlOptions() {
 
 function savePreferences() {
   try {
-    const { kind, mode, color, letterIndex, showZone, autoCheck, voiceName } = state;
-    const word = currentWord().word;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ kind, mode, color, letterIndex, word, showZone, autoCheck, voiceName }));
+    const { language, kind, mode, color, letterIndex, chineseIndex, showZone, autoCheck, voiceName, chineseVoiceName } = state;
+    const word = V.words[state.wordIndex].word;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ language, kind, mode, color, letterIndex, chineseIndex, word, showZone, autoCheck, voiceName, chineseVoiceName }));
   } catch (error) {
     // Private browsing can block storage; the app still works.
   }
@@ -118,10 +148,12 @@ function savePreferences() {
 // ---------- What is being practiced ----------
 
 function currentWord() {
+  if (state.language !== "en") return C.entries(state.kind, state.language)[state.chineseIndex];
   return V.words[state.wordIndex];
 }
 
 function currentChars() {
+  if (state.language !== "en") return Array.from(currentWord().word);
   if (state.kind === "word") return currentWord().word.split("");
   const letter = LETTERS[state.letterIndex];
   return [letter, letter.toLowerCase()];
@@ -136,6 +168,14 @@ function currentRows() {
 
 function populatePicker() {
   itemSelect.innerHTML = "";
+  if (state.language !== "en") {
+    C.entries(state.kind, state.language).forEach((entry, index) => {
+      itemSelect.add(new Option(`${entry.picture} ${entry.word}`, String(index)));
+    });
+    itemSelect.value = String(state.chineseIndex);
+    itemSelect.setAttribute("aria-label", t(state.kind === "word" ? "chooseWord" : "chooseCharacter"));
+    return;
+  }
   if (state.kind === "word") {
     // Grouped by topic so the long word list is easy to browse.
     V.categories.forEach((category) => {
@@ -147,24 +187,27 @@ function populatePicker() {
       itemSelect.append(group);
     });
     itemSelect.value = String(state.wordIndex);
-    itemSelect.setAttribute("aria-label", "Choose a word");
+    itemSelect.setAttribute("aria-label", t("chooseWord"));
   } else {
     LETTERS.forEach((letter, index) => {
       itemSelect.add(new Option(`${letter} ${letter.toLowerCase()}`, String(index)));
     });
     itemSelect.value = String(state.letterIndex);
-    itemSelect.setAttribute("aria-label", "Choose a letter");
+    itemSelect.setAttribute("aria-label", t("chooseLetter"));
   }
 }
 
 function updatePrompt() {
-  if (state.kind === "word") {
+  applyTranslations();
+  if (state.language !== "en" || state.kind === "word") {
     const entry = currentWord();
     promptPicture.textContent = entry.picture;
+    promptPicture.classList.toggle("compound", state.language !== "en" && state.kind === "word" && Array.from(entry.picture.replace(/\uFE0F/g, "")).length > 1);
     targetLetterEl.textContent = entry.word;
     promptCaption.textContent = entry.sentence;
   } else {
     const letter = LETTERS[state.letterIndex];
+    promptPicture.classList.remove("compound");
     const example = V.exampleFor(letter);
     targetLetterEl.textContent = letter + letter.toLowerCase();
     promptPicture.textContent = example ? example.picture : "✏️";
@@ -174,7 +217,10 @@ function updatePrompt() {
         : `${letter.toLowerCase()} is in ${example.word}`
       : `Let's write ${letter}`;
   }
-  promptHint.textContent = HINTS[state.mode];
+  promptHint.textContent = t(state.mode === "trace" ? "hintTrace" : state.mode === "both" ? "hintBoth" : "hintWrite");
+  targetLetterEl.lang = state.language === "en" ? "en" : state.language;
+  speakButton.setAttribute("aria-label", t("hearWord", { word: state.language !== "en" || state.kind === "word" ? currentWord().word : LETTERS[state.letterIndex] }));
+  speakButton.title = speakButton.getAttribute("aria-label");
   renderSoundChips();
 
   document.querySelectorAll("#kind-toggle [data-kind]").forEach((button) => {
@@ -212,6 +258,7 @@ function refreshLayout({ keepInk }) {
   } else {
     strokes = [];
     cellResults = null;
+    retryGuides = new Set();
   }
   layout = nextLayout;
   renderGuide();
@@ -228,6 +275,7 @@ function renderGuide() {
   G.drawSheet(guideCtx, layout, {
     zoneRadius: state.showZone ? S.SETTINGS.zoneRadius * layout.unit : 0,
     results: cellResults,
+    retryGuides: state.mode === "write" ? retryGuides : null,
   });
 }
 
@@ -394,18 +442,19 @@ function checkAnswer() {
 function successMessage() {
   if (state.kind === "word") {
     const entry = currentWord();
-    return `You wrote “${entry.word}”! ${entry.picture}`;
+    return `${t("successWord", { word: entry.word })} ${entry.picture}`;
   }
-  return state.mode === "trace" ? "You traced it nicely!" : "You wrote it nicely!";
+  return t(state.mode === "trace" ? "successTrace" : "successWrite");
 }
 
 function retryMessage(judgement) {
   const results = Object.values(judgement.cells);
-  if (results.every((r) => r.state === "empty")) return "Let's write! Start at the green number 1.";
-  if (results.some((r) => r.state === "empty")) return "Keep going and fill in every letter.";
-  if (results.some((r) => r.reason === "too-small")) return "Write a little bigger, from line to line.";
-  if (results.some((r) => r.reason === "incomplete")) return "Finish every part of the letter.";
-  return "Try the orange ones again. You can do it!";
+  if (results.every((r) => r.state === "empty")) return t("retryEmpty");
+  if (results.some((r) => r.state === "retry") && results.some((r) => r.state === "empty")) return t("retryMixed");
+  if (results.some((r) => r.state === "empty")) return t("retryMissing");
+  if (results.some((r) => r.reason === "too-small")) return t("retrySmall");
+  if (results.some((r) => r.reason === "incomplete")) return t("retryIncomplete");
+  return t("retry");
 }
 
 function showFeedback(judgement) {
@@ -415,14 +464,21 @@ function showFeedback(judgement) {
 
   feedbackVisible = true;
   congratsOverlay.classList.remove("hidden", "failure");
+  const results = Object.values(judgement.cells);
+  const hasPassed = results.some((result) => result.state === "pass");
+  const hasRetry = results.some((result) => result.state === "retry");
   if (judgement.passed) {
     rewardStars.textContent = "⭐".repeat(Math.max(1, judgement.stars));
-    rewardTitle.textContent = judgement.stars >= 3 ? "Amazing!" : judgement.stars === 2 ? "Great Job!" : "Good Work!";
+    rewardTitle.textContent = t(judgement.stars >= 3 ? "amazing" : judgement.stars === 2 ? "great" : "good");
     rewardText.textContent = successMessage();
+  } else if (hasPassed && !hasRetry) {
+    rewardStars.textContent = "⭐";
+    rewardTitle.textContent = t("good");
+    rewardText.textContent = t("progress");
   } else {
     congratsOverlay.classList.add("failure");
     rewardStars.textContent = "💪";
-    rewardTitle.textContent = "Almost!";
+    rewardTitle.textContent = t("almost");
     rewardText.textContent = retryMessage(judgement);
   }
   requestAnimationFrame(() => congratsOverlay.classList.add("visible"));
@@ -450,6 +506,7 @@ function keepOnlyPassedInk(judgement) {
     if (judgement.cells[id] && judgement.cells[id].state === "pass") cellStrokes.forEach((s) => keep.add(s));
   });
   strokes = strokes.filter((stroke) => keep.has(stroke.points));
+  retryGuides = new Set(Object.entries(judgement.cells).filter(([, result]) => result.state === "retry").map(([id]) => id));
   cellResults = Object.fromEntries(Object.entries(judgement.cells).filter(([, r]) => r.state === "pass"));
   renderGuide();
   renderInk();
@@ -465,7 +522,11 @@ function startFresh() {
 }
 
 function step(delta) {
-  if (state.kind === "word") {
+  if (state.language !== "en") {
+    const count = C.entries(state.kind, state.language).length;
+    state.chineseIndex = (state.chineseIndex + delta + count) % count;
+    itemSelect.value = String(state.chineseIndex);
+  } else if (state.kind === "word") {
     state.wordIndex = (state.wordIndex + delta + V.words.length) % V.words.length;
     itemSelect.value = String(state.wordIndex);
   } else {
@@ -478,6 +539,7 @@ function step(delta) {
 function setKind(kind) {
   if (kind === state.kind) return;
   state.kind = kind;
+  state.chineseIndex = 0;
   populatePicker();
   startFresh();
 }
@@ -508,6 +570,7 @@ function clearBoard() {
   cancelPendingJudgement();
   strokes = [];
   cellResults = null;
+  retryGuides = new Set();
   renderGuide();
   renderInk();
 }
@@ -535,7 +598,20 @@ function textNode(text, tag) {
 // Words: a "spell it" button.
 function renderSoundChips() {
   soundChips.innerHTML = "";
-  if (!Speaker.supported) return;
+  if (!Speaker.supported) {
+    showSpeechStatus(t("speechUnsupported"));
+    return;
+  }
+  if (state.language !== "en") {
+    if (state.kind === "word") {
+      const word = currentWord().word;
+      soundChips.append(chip([textNode(t("wordAudio"))], t("hearWord", { word }), [{ text: word }]));
+    }
+    Array.from(currentWord().word).forEach((char) => {
+      soundChips.append(chip([textNode(`🔊 ${char}`)], t("hearCharacter", { word: char }), [{ text: char }]));
+    });
+    return;
+  }
   if (state.kind === "word") {
     const entry = currentWord();
     const letters = entry.word.toUpperCase().split("");
@@ -570,19 +646,18 @@ function showSpeechStatus(message) {
 function say(parts, button) {
   document.querySelectorAll(".speaking").forEach((el) => el.classList.remove("speaking"));
   if (!Speaker.supported) {
-    showSpeechStatus("🔇 This browser can't talk. Try Safari on iPad, or Chrome / Edge.");
+    showSpeechStatus(t("speechUnsupported"));
     return;
   }
   if (button) button.classList.add("speaking");
   showSpeechStatus("");
   Speaker.speak(parts, {
+    language: speechLanguage(),
     onEnd: ({ ok, reason }) => {
       if (button) button.classList.remove("speaking");
       if (!ok) {
         showSpeechStatus(
-          reason === "no-start"
-            ? "🔇 No sound started. Check the volume, or pick another voice under “For grown-ups”."
-            : "🔇 Sound didn't work here. Try another voice, or open the app in Safari / Chrome / Edge."
+          t(reason === "no-start" ? "speechNoStart" : "speechError")
         );
       }
     },
@@ -590,6 +665,10 @@ function say(parts, button) {
 }
 
 function speakPrompt() {
+  if (state.language !== "en") {
+    say([{ text: currentWord().word }], speakButton);
+    return;
+  }
   if (state.kind === "word") {
     const entry = currentWord();
     say([{ text: entry.word }, { text: entry.sentence }], speakButton);
@@ -606,18 +685,22 @@ function speakPrompt() {
   say(parts, speakButton);
 }
 
-function populateVoices(voices) {
-  const current = state.voiceName;
+function populateVoices() {
+  const voices = Speaker.voices(speechLanguage());
+  const current = state.language === "en" ? state.voiceName : state.chineseVoiceName;
   voiceSelect.innerHTML = "";
-  voiceSelect.add(new Option("Automatic (English)", ""));
+  voiceSelect.add(new Option(t(state.language === "en" ? "automaticVoice" : "automaticMandarinVoice"), ""));
   voices.forEach((voice) => voiceSelect.add(new Option(`${voice.name} (${voice.lang})`, voice.name)));
   voiceSelect.value = voices.some((v) => v.name === current) ? current : "";
 }
 
-async function resetStaleServiceWorker() {
+async function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
-  const registrations = await navigator.serviceWorker.getRegistrations();
-  await Promise.all(registrations.map((registration) => registration.unregister()));
+  try {
+    await navigator.serviceWorker.register("./sw.js");
+  } catch (error) {
+    showSpeechStatus(t("offlineUnavailable"));
+  }
 }
 
 // ---------- Wiring ----------
@@ -639,9 +722,32 @@ document.querySelectorAll("#mode-toggle [data-mode]").forEach((button) => {
 });
 document.querySelector("[data-action='prev']").addEventListener("click", () => step(-1));
 document.querySelector("[data-action='next']").addEventListener("click", () => step(1));
+languageSelect.addEventListener("change", async () => {
+  const language = languageSelect.value;
+  languageSelect.disabled = true;
+  try {
+    if (language !== "en") {
+      promptHint.textContent = L.text(language, "loading");
+      await C.loadGuides(G.glyphs);
+    }
+    Speaker.stop();
+    showSpeechStatus("");
+    state.language = language;
+    state.chineseIndex = 0;
+    populateVoices(Speaker.voices());
+    populatePicker();
+    startFresh();
+  } catch (error) {
+    languageSelect.value = state.language;
+    promptHint.textContent = L.text(language, "loadFailed");
+  } finally {
+    languageSelect.disabled = false;
+  }
+});
 itemSelect.addEventListener("change", () => {
   const index = Number(itemSelect.value);
-  if (state.kind === "word") state.wordIndex = index;
+  if (state.language !== "en") state.chineseIndex = index;
+  else if (state.kind === "word") state.wordIndex = index;
   else state.letterIndex = index;
   startFresh();
 });
@@ -656,14 +762,20 @@ document.querySelectorAll(".swatch").forEach((button) => {
 speakButton.addEventListener("click", speakPrompt);
 if (!Speaker.supported) speakButton.classList.add("hidden");
 voiceSelect.addEventListener("change", () => {
-  state.voiceName = voiceSelect.value;
-  Speaker.setVoice(state.voiceName);
+  if (state.language === "en") {
+    state.voiceName = voiceSelect.value;
+    Speaker.setVoice(state.voiceName);
+  } else {
+    state.chineseVoiceName = voiceSelect.value;
+    Speaker.setVoice(state.chineseVoiceName, "zh-TW");
+    Speaker.setVoice(state.chineseVoiceName, "zh-CN");
+  }
   savePreferences();
 });
 testVoiceButton.addEventListener("click", () => {
-  const voice = Speaker.currentVoice();
-  say([{ text: "Hello! Let's practice writing." }], testVoiceButton);
-  if (voice) showSpeechStatus(`🔊 Speaking with ${voice.name}. If you hear nothing, check the volume.`);
+  const voice = Speaker.currentVoice(speechLanguage());
+  say([{ text: t("voiceTest") }], testVoiceButton);
+  if (voice) showSpeechStatus(t("voiceSpeaking", { voice: voice.name }));
 });
 
 showZoneInput.addEventListener("change", () => {
@@ -706,15 +818,29 @@ window.addEventListener("appinstalled", () => {
   installButton.classList.add("hidden");
 });
 
-resetStaleServiceWorker();
-loadPreferences();
-applyUrlOptions();
-Speaker.setVoice(state.voiceName);
-Speaker.onVoices(populateVoices);
-showZoneInput.checked = state.showZone;
-autoCheckInput.checked = state.autoCheck;
-populatePicker();
-setTool("pen");
-setColor(state.color);
-updatePrompt();
-refreshLayout({ keepInk: false });
+async function initialize() {
+  registerServiceWorker();
+  loadPreferences();
+  applyUrlOptions();
+  if (state.language !== "en") {
+    try {
+      await C.loadGuides(G.glyphs);
+    } catch (error) {
+      state.language = "en";
+    }
+  }
+  languageSelect.value = state.language;
+  Speaker.setVoice(state.voiceName);
+  Speaker.setVoice(state.chineseVoiceName, "zh-TW");
+  Speaker.setVoice(state.chineseVoiceName, "zh-CN");
+  Speaker.onVoices(populateVoices);
+  showZoneInput.checked = state.showZone;
+  autoCheckInput.checked = state.autoCheck;
+  populatePicker();
+  setTool("pen");
+  setColor(state.color);
+  updatePrompt();
+  refreshLayout({ keepInk: false });
+}
+
+initialize();

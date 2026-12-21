@@ -16,7 +16,9 @@
   const PREFERRED = [/Samantha/i, /Ava|Allison|Susan|Alex/i, /Zira/i, /Aria|Jenny|Natural/i, /David|Mark/i, /Google US English/i, /Karen|Moira|Daniel/i];
 
   let voices = [];
+  let allVoices = [];
   let chosenName = "";
+  const chosenMandarinNames = {};
   let token = 0;
   let active = []; // keeps utterances alive until they finish
   const listeners = [];
@@ -25,8 +27,17 @@
     return /^en([-_]|$)/i.test(voice.lang || "");
   }
 
+  function isMandarin(voice) {
+    return /^(zh|cmn)([-_]|$)/i.test(voice.lang || "") && !/[-_](HK|MO)([-_]|$)/i.test(voice.lang || "");
+  }
+
+  function voicesFor(language = "en-US") {
+    return /^en([-_]|$)/i.test(language) ? voices : allVoices.filter(isMandarin);
+  }
+
   function refresh() {
-    voices = supported ? synth.getVoices().filter(isEnglish) : [];
+    allVoices = supported ? synth.getVoices() : [];
+    voices = allVoices.filter(isEnglish);
     listeners.forEach((fn) => fn(voices));
   }
 
@@ -36,7 +47,16 @@
     else synth.onvoiceschanged = refresh;
   }
 
-  function currentVoice() {
+  function currentVoice(language = "en-US") {
+    if (!/^en([-_]|$)/i.test(language)) {
+      const candidates = voicesFor(language);
+      const locale = language.toLowerCase();
+      const chosen = candidates.find((voice) => voice.name === chosenMandarinNames[locale]);
+      if (chosen) return chosen;
+      const matching = candidates.filter((voice) => (voice.lang || "").replace(/_/g, "-").toLowerCase() === locale);
+      return matching.find((voice) => voice.localService !== false) || matching[0] ||
+        candidates.find((voice) => voice.localService !== false) || candidates[0] || null;
+    }
     if (chosenName) {
       const chosen = voices.find((v) => v.name === chosenName);
       if (chosen) return chosen;
@@ -86,15 +106,19 @@
    * parts: [{ text }] spoken in one go, each as its own sentence.
    * onStart / onEnd({ ok, reason }) let the UI show that sound is playing.
    */
-  function speak(parts, { onStart, onEnd } = {}) {
-    const text = phrase(parts || []);
-    if (!supported || !text) {
+  function speak(parts, { onStart, onEnd, language = "en-US" } = {}) {
+    const content = phrase(parts || []);
+    if (!supported || !content) {
       if (onEnd) onEnd({ ok: false, reason: "unsupported" });
       return false;
     }
+    const leadIn = /^(zh|cmn)([-_]|$)/i.test(language)
+      ? /[-_](CN|SG|Hans)([-_]|$)/i.test(language) ? "听！" : "聽！"
+      : "Listen!";
+    const text = `${leadIn} ${content}`;
     if (!voices.length) refresh();
     const myToken = ++token;
-    const voice = currentVoice();
+    const voice = currentVoice(language);
     let started = false;
     let finished = false;
 
@@ -106,7 +130,7 @@
     };
 
     const u = new win.SpeechSynthesisUtterance(text);
-    u.lang = voice ? voice.lang : "en-US";
+    u.lang = voice ? voice.lang : language;
     if (voice) u.voice = voice;
     u.rate = RATE;
     u.pitch = PITCH;
@@ -149,9 +173,10 @@
     stop,
     phrase,
     currentVoice,
-    voices: () => voices,
-    setVoice(name) {
-      chosenName = name || "";
+    voices: voicesFor,
+    setVoice(name, language = "en-US") {
+      if (/^en([-_]|$)/i.test(language)) chosenName = name || "";
+      else chosenMandarinNames[language.toLowerCase()] = name || "";
     },
     onVoices(fn) {
       listeners.push(fn);

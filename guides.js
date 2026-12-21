@@ -553,6 +553,7 @@
       row.cells.forEach((cell) => {
         if (cell.kind === "write") {
           drawWriteCell(ctx, cell, row, layout.unit);
+          if (options.retryGuides && options.retryGuides.has(cell.id)) drawGlyphGuide(ctx, cell, layout.unit, rowBadges);
         } else {
           if (options.zoneRadius) drawJudgingZone(ctx, cell, options.zoneRadius);
           drawGlyphGuide(ctx, cell, layout.unit, rowBadges);

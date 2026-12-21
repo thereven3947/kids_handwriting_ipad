@@ -254,6 +254,11 @@ h1 {
   border: 2px solid rgba(30, 136, 229, 0.15);
 }
 
+.prompt-picture.compound {
+  font-size: 1.5rem;
+  white-space: nowrap;
+}
+
 .prompt-text {
   flex: 1;
   min-width: 0;
@@ -453,6 +458,11 @@ h1 {
   color: #0f5a88;
 }
 
+html[lang^="zh"] .congrats-badge h2 {
+  font-size: 1.65rem;
+  line-height: 1.2;
+}
+
 .congrats-badge p {
   margin: 0.3rem 0 0;
   font-size: 1rem;
@@ -480,11 +490,11 @@ h1 {
 }
 
 .sparkles::before {
-  transform: translateY(-18px) scale(1.08);
+  inset: auto 0 100%;
 }
 
 .sparkles::after {
-  transform: translateY(18px) scale(1.08);
+  inset: 100% 0 auto;
 }
 
 .congrats-overlay.failure .sparkles {
@@ -606,7 +616,7 @@ h1 {
     font-size: 0.9rem;
   }
 
-  .segmented button span {
+  .segmented button [aria-hidden="true"] {
     display: none;
   }
 
@@ -616,9 +626,19 @@ h1 {
     font-size: 2.4rem;
   }
 
+  .prompt-picture.compound {
+    font-size: 1.15rem;
+  }
+
   .tool-button {
     flex: 1;
     padding: 0.55rem 0.6rem;
+  }
+
+  html[lang^="zh"] .toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
   }
 }
 

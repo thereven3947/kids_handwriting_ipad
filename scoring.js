@@ -5,9 +5,8 @@
  *  - Trace cells use a buffer zone around the track. The drawing is good when
  *    enough ink sits inside the zone, enough of the track is covered, and the
  *    overall shape still looks like the letter.
- *  - Write cells (no track) only compare the drawing's shape to the letter with
- *    a $P point-cloud recognizer, so position, size, stroke order and stroke
- *    direction do not matter.
+ *  - Write cells compare the normalized drawing to the character's shape and
+ *    track; position, size, stroke order and direction do not matter.
  */
 (function (root, factory) {
   const api = factory(root.LetterGuides || (typeof require === "function" ? require("./guides.js") : null));
@@ -32,6 +31,10 @@
     writeShapeMax: 0.18,
     writeRankMargin: 0.3,
     minWriteSize: 0.3, // ink must be at least this share of the letter's size
+    writeZoneRadius: 0.12,
+    minWriteInZone: 0.5,
+    minWriteCoverage: 0.5,
+    minWriteStrokeCoverage: 0.4,
   };
 
   const CLOUD_SIZE = 40;
@@ -134,18 +137,26 @@
   }
 
   // Compares a drawing with every letter of the same case.
-  function recognize(strokes, target) {
+  function recognize(strokes, target, compareChineseAlternatives = false) {
     const cloud = toCloud(strokes);
-    const pool = target === target.toUpperCase() ? UPPER : LOWER;
+    const isChinese = !/^[A-Za-z]$/.test(target);
+    if (isChinese && !compareChineseAlternatives) {
+      const distance = shapeDistance(cloud, templateCloud(target));
+      return { distance, best: target, bestOtherDistance: Infinity, ratio: 0 };
+    }
+    const pool = isChinese
+      ? Object.keys(G.glyphs).filter((char) => !/^[A-Za-z]$/.test(char))
+      : target === target.toUpperCase() ? UPPER : LOWER;
     const distances = pool.map((char) => ({ char, distance: shapeDistance(cloud, templateCloud(char)) }));
     distances.sort((a, b) => a.distance - b.distance);
     const targetDistance = distances.find((d) => d.char === target).distance;
     const bestOther = distances.find((d) => d.char !== target);
+    const bestOtherDistance = bestOther ? bestOther.distance : Infinity;
     return {
       distance: targetDistance,
       best: distances[0].char,
-      bestOtherDistance: bestOther.distance,
-      ratio: targetDistance / Math.max(1e-9, bestOther.distance),
+      bestOtherDistance,
+      ratio: targetDistance / Math.max(1e-9, bestOtherDistance),
     };
   }
 
@@ -198,21 +209,51 @@
     };
   }
 
+  function normalizeStrokes(strokes) {
+    const bounds = G.boundsOf(strokes.flat());
+    const size = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) || 1;
+    const centerX = (bounds.minX + bounds.maxX) / 2;
+    const centerY = (bounds.minY + bounds.maxY) / 2;
+    return strokes.map((stroke) => stroke.map((point) => ({
+      x: (point.x - centerX) / size,
+      y: (point.y - centerY) / size,
+    })));
+  }
+
+  function writeTrackMatch(ink, target) {
+    const normalizedInk = normalizeStrokes(ink);
+    const normalizedTarget = normalizeStrokes(target);
+    const inkSamples = normalizedInk.flatMap((stroke) => G.resample(stroke, 0.02));
+    const strokeSamples = normalizedTarget.map((stroke) => G.resample(stroke, 0.02));
+    const trackSamples = strokeSamples.flat();
+    const radius = SETTINGS.writeZoneRadius;
+    const strokeCoverage = strokeSamples.map((samples) =>
+      samples.filter((point) => G.distanceToPolylines(point, normalizedInk) <= radius).length / samples.length
+    );
+    return {
+      inZone: inkSamples.filter((point) => G.distanceToPolylines(point, normalizedTarget) <= radius).length / inkSamples.length,
+      coverage: trackSamples.filter((point) => G.distanceToPolylines(point, normalizedInk) <= radius).length / trackSamples.length,
+      minStrokeCoverage: Math.min(...strokeCoverage),
+    };
+  }
+
   function judgeWriteCell(cell, strokes) {
     const ink = G.boundsOf(strokes.flat());
     const target = G.boundsOf(cell.strokes.flat());
     const inkSize = Math.max(ink.maxX - ink.minX, ink.maxY - ink.minY);
     const targetSize = Math.max(target.maxX - target.minX, target.maxY - target.minY);
     const bigEnough = inkSize >= targetSize * SETTINGS.minWriteSize;
-    const shape = recognize(strokes, cell.char);
-    const pass = bigEnough && shape.distance <= SETTINGS.writeShapeMax && shape.ratio <= 1 + SETTINGS.writeRankMargin;
+    const shape = recognize(strokes, cell.char, true);
+    const shapeOk = shape.distance <= SETTINGS.writeShapeMax && shape.ratio <= 1 + SETTINGS.writeRankMargin;
+    const track = bigEnough && shapeOk ? writeTrackMatch(strokes, cell.strokes) : null;
+    const pass = Boolean(track && track.inZone >= SETTINGS.minWriteInZone && track.coverage >= SETTINGS.minWriteCoverage && track.minStrokeCoverage >= SETTINGS.minWriteStrokeCoverage);
     const quality = Math.max(0, 1 - shape.distance / (SETTINGS.writeShapeMax * 1.6));
     return {
       state: pass ? "pass" : "retry",
       stars: pass ? starsFor(quality) : 0,
       quality,
-      metrics: { shapeDistance: shape.distance, shapeRatio: shape.ratio, looksLike: shape.best, sizeRatio: inkSize / targetSize },
-      reason: pass ? null : !bigEnough ? "too-small" : "shape",
+      metrics: { shapeDistance: shape.distance, shapeRatio: shape.ratio, looksLike: shape.best, sizeRatio: inkSize / targetSize, inZone: track?.inZone, coverage: track?.coverage, minStrokeCoverage: track?.minStrokeCoverage },
+      reason: pass ? null : !bigEnough ? "too-small" : track && track.minStrokeCoverage < SETTINGS.minWriteStrokeCoverage ? "incomplete" : "shape",
     };
   }
 

@@ -8,9 +8,16 @@ No sign-up, no ads and no data leaves the device – everything runs in the brow
 
 ## Features
 
-- **Letters** (A–Z with lowercase) and **Words**: 141 picture words in 8 groups –
+- **English:** letters (A–Z with lowercase) and 151 picture words in 8 groups –
   animals, food, things, on the go, nature, body & people, colors and little words
   (for example 🐱 cat, 🍕 pizza, 🚀 rocket, 🔴 red)
+- **Chinese:** choose traditional or simplified characters, then practice 18 beginner
+  characters or eight picture words. Guides use ordered stroke medians from
+  [Hanzi Writer Data](https://github.com/chanind/hanzi-writer-data), derived from
+  [Make Me a Hanzi](https://github.com/skishore/makemeahanzi). Its stroke order
+  follows mainland Chinese conventions, which can differ from Taiwan's conventions.
+- Chinese modes display bilingual Chinese and English controls and feedback. For words,
+  the word-audio button reads the whole word; separate buttons read each character.
 - Three practice modes:
   - **Trace** – numbered stroke-order tracks (1, 2, 3 …) with direction arrows
   - **Trace + Write** – trace on top, then write the same letters in blank boxes below
@@ -22,7 +29,8 @@ No sign-up, no ads and no data leaves the device – everything runs in the brow
   app, apple"), 🎂 c**a**ke ("A"), ⌚ w**a**tch ("ah"), 🛋️ sof**a** ("uh"); vowels and
   C, G, S, Y have more than one sound
 - Forgiving judging with a buffer zone (see below), stars for good work, and per-letter
-  feedback: correct letters keep a green check, only the ones to redo are cleared
+  feedback: correct letters keep a green check, only the ones to redo are cleared.
+  In Write mode, failed characters show their tracks for the next attempt.
 - Responsive layout: sidebar + big board on iPad landscape and desktop, stacked on iPad
   portrait and phones; ink stays in place when the iPad rotates
 - Apple Pencil palm rejection, pencil/eraser tools, colors
@@ -41,8 +49,13 @@ Each letter box is judged on its own (`scoring.js`):
   - at least **60 %** of the track is covered, and
   - the shape generally looks like the letter (a point-cloud shape match; stroke order and
     direction do not matter).
-- **Write boxes** have no track, so only the shape is compared – size, position and small
-  tilts do not matter, but the letter must not be tiny.
+- **Write boxes** hide the track. The drawing is compared with the character's shape and
+  normalized track, including coverage of each guide stroke. Size, position and small
+  tilts can vary, but the letter must not be tiny. English writing is compared with
+  other same-case letters; Chinese writing is compared with the other bundled Chinese
+  characters using the same shape threshold and relative-match rule. This is not a
+  general Chinese handwriting recognizer: unbundled characters are not compared, and
+  stroke order and direction are not checked.
 
 The thresholds were tuned with simulated wobbly "child" handwriting (`tests/simulate.js`):
 typical tracing passes for every letter, messy tracing still passes ~94 % of the time,
@@ -62,6 +75,11 @@ word fits on phone, iPad and desktop screens.
 
 ## Sound
 
+Chinese words and characters use a Mandarin voice for Taiwan (traditional) or mainland
+China (simplified), when available on the device. Select a Mandarin voice under
+"For grown-ups" while using Chinese mode, or install one in iPadOS settings if needed.
+The English letter-sound buttons remain available in English mode.
+
 Speech uses the device's built-in voices (Web Speech API), so it works offline and needs
 no audio files. The app picks an English voice installed on the device (for example
 Samantha on iPad, Zira on Windows), even if the device's default voice is another
@@ -71,7 +89,9 @@ sounds only use real words, letter names and common sounds ("ah", "eh", "uh", "b
 Long vowels say their name ("A, A, cake"); short a and short i use the classic chant
 "app, app, apple" and "in, in, insect".
 
-All parts are spoken in one go, each as its own short sentence – "App! App! Apple!"
+Each pronunciation begins with a short "Listen!" or Chinese "聽！ / 听！" cue so the
+audio can start before the target word. All parts are spoken in one go, each as its own
+short sentence – "Listen! App! App! Apple!"
 (`speech.js`). Measured with Windows voices, this gives every part the same pitch and
 loudness with an even pause in between. Commas ("app, app, apple") make the voice add
 sentence melody (soft start, loud middle, fading end), and speaking the parts separately
@@ -133,6 +153,9 @@ http://localhost:8000
 - `guides.js` – letter stroke tracks (A–Z, a–z), sheet layout and guide drawing
 - `scoring.js` – buffer-zone and shape judging
 - `vocabulary.js` – picture words, grouped by topic
+- `chinese.js` and `chinese-data/` – beginner Chinese vocabulary and bundled stroke data;
+  the data's redistribution license is in `chinese-data/ARPHICPL.TXT`
+- `locales.js` – bilingual traditional and simplified Chinese interface text
 - `phonics.js` – letter sounds with picture words
 - `speech.js` – picks an English voice and plays speech reliably
 - `app.js` – drawing, modes and app behavior

@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const G = require("../guides.js");
 const S = require("../scoring.js");
 const V = require("../vocabulary.js");
+const C = require("../chinese.js");
 const { scribble } = require("./simulate.js");
 
 const UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
@@ -127,6 +128,21 @@ test("writing: a tiny letter or a scribble is rejected", () => {
   assert.equal(judgeOne(layout, zigzag).state, "retry");
 });
 
+test("writing: a B-like drawing in the A box is rejected", () => {
+  const layout = G.computeSheetLayout(719, 300, [{ kind: "trace", chars: ["A", "a"] }, { kind: "write", chars: ["A", "a"] }]);
+  const cell = layout.rows[1].cells[0];
+  const scale = layout.unit / 79;
+  const raw = [
+    [[306, 364], [306, 385], [306, 413]],
+    [[315, 342], [322, 338], [332, 339], [336, 344], [336, 352], [330, 359], [313, 371], [312, 374], [332, 374], [347, 376], [356, 379], [356, 388], [345, 398], [329, 405]],
+  ];
+  const ink = raw.map((stroke) => stroke.map(([x, y]) => ({
+    x: cell.x0 + (x - 260) * scale,
+    y: layout.rows[1].lines.top + (y - 336) * scale,
+  })));
+  assert.equal(S.judgeSheet(ink, layout).cells[cell.id].state, "retry");
+});
+
 test("words: every cell is judged on its own", () => {
   const chars = "cat".split("");
   const layout = G.computeSheetLayout(900, 600, [{ kind: "trace", chars }, { kind: "write", chars }], "word");
@@ -153,6 +169,69 @@ test("words: every cell is judged on its own", () => {
   assert.equal(mixed.passed, false);
   assert.equal(mixed.cells[writeRow[2].id].state, "retry");
   assert.equal(mixed.cells[writeRow[0].id].state, "pass");
+});
+
+test("Chinese: every bundled character has a usable guide and can be judged", async () => {
+  const path = require("node:path");
+  const originalFetch = global.fetch;
+  global.fetch = async (url) => ({
+    ok: true,
+    json: async () => require(path.join(__dirname, "..", url)),
+  });
+  try {
+    await C.loadGuides(G.glyphs);
+  } finally {
+    global.fetch = originalFetch;
+  }
+  const chars = new Set(["zh-Hant", "zh-Hans"].flatMap((language) =>
+    C.entries("letter", language).map((entry) => entry.word)
+  ));
+  for (const language of ["zh-Hant", "zh-Hans"]) {
+    for (const entry of C.entries("word", language)) {
+      for (const char of entry.word) assert.ok(chars.has(char), `missing guide for ${char}`);
+    }
+  }
+  for (const char of chars) {
+    assert.ok(G.glyphs[char].length, `missing strokes for ${char}`);
+    for (const kind of ["trace", "write"]) {
+      const layout = single(kind, char);
+      assert.equal(judgeOne(layout, layout.cells[0].strokes).state, "pass", `${kind}: ${char}`);
+      if (kind === "write") {
+        const cell = layout.cells[0];
+        const childInk = scribble(cell.strokes, layout.unit, { wobble: 0.025, scale: 0.8, center: centerOf(cell) }, 97);
+        assert.equal(judgeOne(layout, childInk).state, "pass", `child writing: ${char}`);
+      }
+    }
+  }
+  for (const [targetChar, otherChar] of [["水", "木"], ["山", "口"], ["鳥", "門"]]) {
+    const layout = single("write", targetChar);
+    const other = single("write", otherChar);
+    const wrongInk = scribble(other.cells[0].strokes, layout.unit, { scale: 0.8, center: centerOf(layout.cells[0]) }, 97);
+    const result = judgeOne(layout, wrongInk);
+    assert.equal(result.state, "retry", `${otherChar} should not pass as ${targetChar}`);
+    assert.equal(result.metrics.looksLike, otherChar);
+  }
+  const threeLayout = single("write", "三");
+  const twoStrokes = threeLayout.cells[0].strokes.filter((_, index) => index !== 1);
+  const missingMiddle = judgeOne(threeLayout, twoStrokes);
+  assert.ok(missingMiddle.metrics.shapeDistance <= S.SETTINGS.writeShapeMax);
+  assert.ok(missingMiddle.metrics.shapeRatio <= 1 + S.SETTINGS.writeRankMargin);
+  assert.ok(missingMiddle.metrics.minStrokeCoverage < S.SETTINGS.minWriteStrokeCoverage);
+  assert.equal(missingMiddle.state, "retry");
+  assert.equal(missingMiddle.reason, "incomplete");
+  const layout = single("trace", "水");
+  const target = layout.cells[0].strokes;
+  const offset = (distance) => target.map((stroke) => stroke.map((point) => ({
+    x: point.x + distance * layout.unit,
+    y: point.y,
+  })));
+  const inside = judgeOne(layout, offset(0.08));
+  const outside = judgeOne(layout, offset(0.5));
+  assert.equal(inside.state, "pass");
+  assert.ok(inside.metrics.inZone >= S.SETTINGS.minInZone);
+  assert.equal(outside.state, "retry");
+  assert.ok(outside.metrics.inZone < S.SETTINGS.minInZone);
+  assert.equal(judgeOne(layout, target.slice(0, 1)).state, "retry");
 });
 
 test("vocabulary: words are drawable and every letter has an example", () => {
