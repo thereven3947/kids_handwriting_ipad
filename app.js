@@ -22,7 +22,17 @@ const guideCanvas = document.getElementById("guide-canvas");
 const inkCanvas = document.getElementById("practice-canvas");
 const guideCtx = guideCanvas.getContext("2d");
 const inkCtx = inkCanvas.getContext("2d");
+const strokeNavigation = document.getElementById("stroke-navigation");
+const strokePrev = document.getElementById("stroke-prev");
+const strokeNext = document.getElementById("stroke-next");
+const strokeCount = document.getElementById("stroke-count");
 const itemSelect = document.getElementById("item-select");
+const wordSearchArea = document.getElementById("word-search-area");
+const wordSearch = document.getElementById("word-search");
+const wordSearchClear = document.getElementById("word-search-clear");
+const wordSearchCount = document.getElementById("word-search-count");
+const previousButton = document.querySelector("[data-action='prev']");
+const nextButton = document.querySelector("[data-action='next']");
 const languageSelect = document.getElementById("language-select");
 const promptPicture = document.getElementById("prompt-picture");
 const targetLetterEl = document.getElementById("target-letter");
@@ -73,6 +83,11 @@ function applyTranslations() {
   document.querySelectorAll("[data-i18n-aria]").forEach((element) => {
     element.setAttribute("aria-label", t(element.dataset.i18nAria));
   });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => {
+    element.placeholder = t(element.dataset.i18nPlaceholder);
+  });
+  wordSearchClear.title = t("clearSearch");
+  wordSearch.title = t("searchHelp");
   document.getElementById("character-kind-label").textContent = t(state.language === "en" ? "letters" : "characters");
   document.getElementById("voice-label").textContent = t(state.language === "en" ? "englishVoice" : "mandarinVoice");
 }
@@ -84,6 +99,8 @@ let activePointerId = null;
 let lastPenTime = 0;
 let cellResults = null;
 let retryGuides = new Set();
+let guideStep = 0;
+let filteredWordIndices = [];
 let pendingJudgement = null;
 let feedbackTimer = null;
 let feedbackVisible = false;
@@ -125,7 +142,7 @@ function applyUrlOptions() {
     state.kind = "letter";
     state.letterIndex = LETTERS.indexOf(letter);
   }
-  const wordIndex = V.words.findIndex((entry) => entry.word === word);
+  const wordIndex = V.words.findIndex((entry) => entry.word.toLowerCase() === word);
   if (wordIndex !== -1) {
     state.kind = "word";
     state.wordIndex = wordIndex;
@@ -168,6 +185,52 @@ function currentRows() {
 
 function populatePicker() {
   itemSelect.innerHTML = "";
+  const isWord = state.kind === "word";
+  wordSearchArea.classList.toggle("hidden", !isWord);
+  wordSearchClear.classList.toggle("hidden", !wordSearch.value);
+  itemSelect.disabled = false;
+  previousButton.disabled = false;
+  nextButton.disabled = false;
+  if (isWord) {
+    const entries = state.language === "en" ? V.words : C.entries("word", state.language);
+    const indexedEntries = entries.map((entry, index) => ({ entry, index }));
+    const categories = state.language === "en" ? V.categories : C.wordCategories(state.language);
+    const alternateLanguage = state.language === "zh-Hant" ? "zh-Hans" : "zh-Hant";
+    const alternateEntries = state.language === "en" ? [] : C.entries("word", alternateLanguage);
+    const alternateCategories = state.language === "en" ? [] : C.wordCategories(alternateLanguage);
+    const alternateCategoryNames = new Map(alternateCategories.map((category) => [category.id, category.name]));
+    const keywords = V.searchKeywords(wordSearch.value, [...categories, ...alternateCategories].flatMap((category) => [category.name, ...(category.searchNames || [])]));
+    const groups = categories.map((category) => ({
+      category,
+      entries: indexedEntries.filter(({ entry, index }) =>
+        entry.category === category.id && V.matchesSearch(entry, keywords, [
+          category.name, category.id, ...(category.searchNames || []), ...(state.language === "en" ? [] : [entry.sentence, alternateEntries[index].word, alternateCategoryNames.get(category.id)]),
+        ])
+      ),
+    })).filter((group) => group.entries.length);
+    filteredWordIndices = groups.flatMap((group) => group.entries.map(({ index }) => index));
+    const currentIndex = state.language === "en" ? state.wordIndex : state.chineseIndex;
+    const hasCurrent = filteredWordIndices.includes(currentIndex);
+    if (!hasCurrent) {
+      const placeholder = new Option(t(filteredWordIndices.length ? "chooseSearchResult" : "noSearchResults"), "", true, true);
+      placeholder.disabled = true;
+      itemSelect.add(placeholder);
+    }
+    groups.forEach(({ category, entries: matches }) => {
+      const group = document.createElement("optgroup");
+      group.label = `${category.icon} ${category.name}`;
+      matches.forEach(({ entry, index }) => group.append(new Option(`${entry.picture} ${entry.word}`, String(index))));
+      itemSelect.append(group);
+    });
+    if (hasCurrent) itemSelect.value = String(currentIndex);
+    itemSelect.disabled = filteredWordIndices.length === 0;
+    previousButton.disabled = filteredWordIndices.length <= 1;
+    nextButton.disabled = filteredWordIndices.length <= 1;
+    wordSearchCount.textContent = wordSearch.value.trim() ? t("searchResults", { count: filteredWordIndices.length }) : "";
+    itemSelect.setAttribute("aria-label", t("chooseWord"));
+    return;
+  }
+  wordSearchCount.textContent = "";
   if (state.language !== "en") {
     C.entries(state.kind, state.language).forEach((entry, index) => {
       itemSelect.add(new Option(`${entry.picture} ${entry.word}`, String(index)));
@@ -176,25 +239,11 @@ function populatePicker() {
     itemSelect.setAttribute("aria-label", t(state.kind === "word" ? "chooseWord" : "chooseCharacter"));
     return;
   }
-  if (state.kind === "word") {
-    // Grouped by topic so the long word list is easy to browse.
-    V.categories.forEach((category) => {
-      const group = document.createElement("optgroup");
-      group.label = `${category.icon} ${category.name}`;
-      V.words.forEach((entry, index) => {
-        if (entry.category === category.id) group.append(new Option(`${entry.picture} ${entry.word}`, String(index)));
-      });
-      itemSelect.append(group);
-    });
-    itemSelect.value = String(state.wordIndex);
-    itemSelect.setAttribute("aria-label", t("chooseWord"));
-  } else {
-    LETTERS.forEach((letter, index) => {
-      itemSelect.add(new Option(`${letter} ${letter.toLowerCase()}`, String(index)));
-    });
-    itemSelect.value = String(state.letterIndex);
-    itemSelect.setAttribute("aria-label", t("chooseLetter"));
-  }
+  LETTERS.forEach((letter, index) => {
+    itemSelect.add(new Option(`${letter} ${letter.toLowerCase()}`, String(index)));
+  });
+  itemSelect.value = String(state.letterIndex);
+  itemSelect.setAttribute("aria-label", t("chooseLetter"));
 }
 
 function updatePrompt() {
@@ -271,11 +320,25 @@ function penWidth() {
 
 function renderGuide() {
   const rect = boardSurface.getBoundingClientRect();
+  const complexCells = layout.cells.filter((cell) => cell.strokes.length > G.MAX_VISIBLE_STROKES &&
+    (cell.kind === "trace" || (state.mode === "write" && retryGuides.has(cell.id))));
+  const total = Math.max(0, ...complexCells.map((cell) => cell.strokes.length));
+  guideStep = Math.min(guideStep, Math.max(0, total - 1));
+  strokeNavigation.classList.toggle("hidden", total === 0);
+  if (total) {
+    strokeCount.textContent = `${guideStep + 1} / ${total}`;
+    strokeCount.setAttribute("aria-label", t("strokeCount", { current: guideStep + 1, total }));
+    strokePrev.disabled = guideStep === 0;
+    strokeNext.disabled = guideStep === total - 1;
+    strokePrev.title = t("previousStroke");
+    strokeNext.title = t("nextStroke");
+  }
   guideCtx.clearRect(0, 0, rect.width, rect.height);
   G.drawSheet(guideCtx, layout, {
     zoneRadius: state.showZone ? S.SETTINGS.zoneRadius * layout.unit : 0,
     results: cellResults,
     retryGuides: state.mode === "write" ? retryGuides : null,
+    guideStep: total ? guideStep : null,
   });
 }
 
@@ -516,19 +579,29 @@ function keepOnlyPassedInk(judgement) {
 
 function startFresh() {
   cancelPendingJudgement();
+  guideStep = 0;
   updatePrompt();
   refreshLayout({ keepInk: false });
   savePreferences();
 }
 
 function step(delta) {
-  if (state.language !== "en") {
+  if (state.kind === "word") {
+    if (!filteredWordIndices.length) {
+      startFresh();
+      return;
+    }
+    const currentIndex = state.language === "en" ? state.wordIndex : state.chineseIndex;
+    const position = filteredWordIndices.indexOf(currentIndex);
+    const nextPosition = position < 0 ? (delta > 0 ? 0 : filteredWordIndices.length - 1)
+      : (position + delta + filteredWordIndices.length) % filteredWordIndices.length;
+    if (state.language === "en") state.wordIndex = filteredWordIndices[nextPosition];
+    else state.chineseIndex = filteredWordIndices[nextPosition];
+    itemSelect.value = String(filteredWordIndices[nextPosition]);
+  } else if (state.language !== "en") {
     const count = C.entries(state.kind, state.language).length;
     state.chineseIndex = (state.chineseIndex + delta + count) % count;
     itemSelect.value = String(state.chineseIndex);
-  } else if (state.kind === "word") {
-    state.wordIndex = (state.wordIndex + delta + V.words.length) % V.words.length;
-    itemSelect.value = String(state.wordIndex);
   } else {
     state.letterIndex = (state.letterIndex + delta + LETTERS.length) % LETTERS.length;
     itemSelect.value = String(state.letterIndex);
@@ -568,6 +641,7 @@ function setColor(color) {
 
 function clearBoard() {
   cancelPendingJudgement();
+  guideStep = 0;
   strokes = [];
   cellResults = null;
   retryGuides = new Set();
@@ -720,8 +794,26 @@ document.querySelectorAll("#kind-toggle [data-kind]").forEach((button) => {
 document.querySelectorAll("#mode-toggle [data-mode]").forEach((button) => {
   button.addEventListener("click", () => setMode(button.dataset.mode));
 });
-document.querySelector("[data-action='prev']").addEventListener("click", () => step(-1));
-document.querySelector("[data-action='next']").addEventListener("click", () => step(1));
+strokePrev.addEventListener("click", () => {
+  if (guideStep > 0) {
+    guideStep -= 1;
+    renderGuide();
+  }
+});
+strokeNext.addEventListener("click", () => {
+  if (!strokeNext.disabled) {
+    guideStep += 1;
+    renderGuide();
+  }
+});
+previousButton.addEventListener("click", () => step(-1));
+nextButton.addEventListener("click", () => step(1));
+wordSearch.addEventListener("input", populatePicker);
+wordSearchClear.addEventListener("click", () => {
+  wordSearch.value = "";
+  populatePicker();
+  wordSearch.focus();
+});
 languageSelect.addEventListener("change", async () => {
   const language = languageSelect.value;
   languageSelect.disabled = true;
@@ -745,6 +837,7 @@ languageSelect.addEventListener("change", async () => {
   }
 });
 itemSelect.addEventListener("change", () => {
+  if (!itemSelect.value) return;
   const index = Number(itemSelect.value);
   if (state.language !== "en") state.chineseIndex = index;
   else if (state.kind === "word") state.wordIndex = index;

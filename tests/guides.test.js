@@ -138,6 +138,33 @@ test("word sheets fit the canvas in every mode and size", () => {
   }
 });
 
+test("Chinese character and word sheets fit the canvas in every mode and size", async () => {
+  const chinese = require("../chinese.js");
+  const path = require("node:path");
+  const originalFetch = global.fetch;
+  global.fetch = async (url) => ({
+    ok: true,
+    json: async () => require(path.join(__dirname, "..", url)),
+  });
+  try {
+    await chinese.loadGuides(G.glyphs);
+  } finally {
+    global.fetch = originalFetch;
+  }
+  for (const language of ["zh-Hant", "zh-Hans"]) {
+    for (const kind of ["letter", "word"]) {
+      for (const entry of chinese.entries(kind, language)) {
+        const chars = Array.from(entry.word);
+        for (const [width, height] of SIZES) {
+          for (const rows of [[{ kind: "trace", chars }], [{ kind: "write", chars }], [{ kind: "trace", chars }, { kind: "write", chars }]]) {
+            checkSheet(G.computeSheetLayout(width, height, rows, kind === "word" ? "word" : "letter"), width, height, `${language} ${entry.word} ${width}x${height}`);
+          }
+        }
+      }
+    }
+  }
+});
+
 test("ink can be moved to a resized layout of the same sheet", () => {
   const rows = [{ kind: "trace", chars: ["c", "a", "t"] }];
   const small = G.computeSheetLayout(500, 300, rows, "word");

@@ -186,10 +186,24 @@ test("Chinese: every bundled character has a usable guide and can be judged", as
   const chars = new Set(["zh-Hant", "zh-Hans"].flatMap((language) =>
     C.entries("letter", language).map((entry) => entry.word)
   ));
+  assert.equal(C.guideCodes().length, chars.size);
+  assert.ok(chars.size >= 60, `expected expanded Chinese character guides, got ${chars.size}`);
   for (const language of ["zh-Hant", "zh-Hans"]) {
-    for (const entry of C.entries("word", language)) {
+    const words = C.entries("word", language);
+    const categoryIds = new Set(C.wordCategories(language).map((category) => category.id));
+    const seen = new Set();
+    assert.ok(words.length >= 40, `${language} needs more beginner words`);
+    for (const entry of words) {
+      assert.ok(entry.picture && entry.sentence, `${language}: ${entry.word} needs a picture and explanation`);
+      assert.ok(categoryIds.has(entry.category), `${language}: ${entry.word} needs a category`);
+      assert.ok(!seen.has(entry.word), `${language}: duplicate ${entry.word}`);
+      seen.add(entry.word);
       for (const char of entry.word) assert.ok(chars.has(char), `missing guide for ${char}`);
     }
+    const required = language === "zh-Hant"
+      ? ["爸媽", "老師", "學校", "朋友", "你好", "謝謝", "再見", "太陽"]
+      : ["爸妈", "老师", "学校", "朋友", "你好", "谢谢", "再见", "太阳"];
+    for (const word of required) assert.ok(seen.has(word), `${language}: missing ${word}`);
   }
   for (const char of chars) {
     assert.ok(G.glyphs[char].length, `missing strokes for ${char}`);
@@ -237,21 +251,44 @@ test("Chinese: every bundled character has a usable guide and can be judged", as
 test("vocabulary: words are drawable and every letter has an example", () => {
   const seen = new Set();
   const categoryIds = new Set(V.categories.map((c) => c.id));
-  assert.ok(V.words.length >= 100, `expected a large word list, got ${V.words.length}`);
+  assert.ok(V.words.length >= 350, `expected an expanded word list, got ${V.words.length}`);
   for (const entry of V.words) {
-    assert.match(entry.word, /^[a-z]{2,6}$/, `${entry.word} should be 2-6 lowercase letters`);
+    assert.match(entry.word, /^(?:[a-z]{1,6}|I)$/, `${entry.word} should be 1-6 lowercase letters or I`);
     assert.ok(entry.picture && entry.sentence, `${entry.word} needs a picture and a sentence`);
+    assert.match(entry.sentence, new RegExp(`(^|[^a-z])${entry.word}([^a-z]|$)`, "i"), `${entry.word} is missing from its example sentence`);
     assert.ok(categoryIds.has(entry.category), `${entry.word} has an unknown category`);
-    assert.ok(!seen.has(entry.word), `${entry.word} is listed twice`);
-    seen.add(entry.word);
+    assert.ok(!seen.has(entry.word.toLowerCase()), `${entry.word} is listed twice`);
+    seen.add(entry.word.toLowerCase());
     for (const ch of entry.word) assert.ok(G.glyphs[ch], `no guide for ${ch}`);
   }
   for (const category of V.categories) {
     assert.ok(V.words.some((w) => w.category === category.id), `${category.name} is empty`);
+  }
+  for (const word of ["a", "i", "the", "said", "where", "friend", "school", "three", "happy"]) {
+    assert.ok(seen.has(word), `missing first-grade word: ${word}`);
   }
   for (const letter of UPPER) {
     const example = V.exampleFor(letter);
     assert.ok(example, `no example word for ${letter}`);
     if (letter !== "X") assert.ok(example.word.startsWith(letter.toLowerCase()), `${letter} example is ${example.word}`);
   }
+});
+
+test("vocabulary: search uses case-insensitive word and category unions", () => {
+  const cat = { word: "cat" };
+  const pencil = { word: "pencil" };
+  assert.ok(V.matchesSearch(cat, "CAT", ["Animals"]));
+  assert.ok(V.matchesSearch(pencil, "school", ["At school"]));
+  assert.ok(V.matchesSearch(cat, "dog, CAT", ["Animals"]));
+  assert.ok(V.matchesSearch(pencil, "dog, school", ["At school"]));
+  assert.ok(!V.matchesSearch(cat, "dog, school", ["Animals"]));
+  assert.ok(V.matchesSearch(cat, "  ,  ", ["Animals"]));
+  const keywords = V.searchKeywords("At school, DOG", V.categories.map((category) => category.name));
+  assert.deepEqual(keywords, ["at school", "dog"]);
+  assert.ok(V.matchesSearch(pencil, keywords, ["At school"]));
+  assert.ok(!V.matchesSearch(cat, keywords, ["Animals"]));
+  assert.deepEqual(V.searchKeywords("At school dog", V.categories.map((category) => category.name)), ["at school", "dog"]);
+  assert.deepEqual(V.searchKeywords("ＣＡＴ，dog； school"), ["cat", "dog", "school"]);
+  const family = C.wordCategories("zh-Hant").find((category) => category.id === "family");
+  assert.deepEqual(V.searchKeywords("family and friends cat", family.searchNames), ["family and friends", "cat"]);
 });

@@ -8,20 +8,27 @@ No sign-up, no ads and no data leaves the device – everything runs in the brow
 
 ## Features
 
-- **English:** letters (A–Z with lowercase) and 151 picture words in 8 groups –
-  animals, food, things, on the go, nature, body & people, colors and little words
-  (for example 🐱 cat, 🍕 pizza, 🚀 rocket, 🔴 red)
-- **Chinese:** choose traditional or simplified characters, then practice 18 beginner
-  characters or eight picture words. Guides use ordered stroke medians from
+- **English:** letters (A–Z with lowercase) and 371 picture words in 13 groups,
+  including school, actions, numbers, feelings, describing words and common reading words
+  (for example 🐱 cat, ✏️ pencil, 🏃 run, 3️⃣ three)
+- **Chinese:** choose traditional or simplified characters, then practice 52 beginner
+  characters or 44 picture words. Guides use ordered stroke medians from
   [Hanzi Writer Data](https://github.com/chanind/hanzi-writer-data), derived from
   [Make Me a Hanzi](https://github.com/skishore/makemeahanzi). Its stroke order
   follows mainland Chinese conventions, which can differ from Taiwan's conventions.
 - Chinese modes display bilingual Chinese and English controls and feedback. For words,
   the word-audio button reads the whole word; separate buttons read each character.
+- The word banks are curated for beginning readers around first grade; exact vocabulary
+  requirements vary by school and region.
+- In Words mode, search by word or category. Separate keywords with spaces or commas;
+  results include a word when **any** keyword matches. Chinese searches also accept
+  either script and English meanings. The dropdown and navigation show matching words.
 - Three practice modes:
   - **Trace** – numbered stroke-order tracks (1, 2, 3 …) with direction arrows
   - **Trace + Write** – trace on top, then write the same letters in blank boxes below
   - **Write** – blank boxes only, no tracks
+- For characters with many strokes, the full guide remains visible while the arrows
+  show one stroke at a time; use the arrow buttons to move between strokes.
 - Every word has an emoji picture, a short sentence and a 🔊 button that reads it aloud,
   plus a "Spell it" button (C, A, T… cat)
 - Letter sounds (phonics): each letter has buttons for the name and every sound it makes,
@@ -69,7 +76,7 @@ Add a line to the right group in `vocabulary.js`:
 ["duck", "🦆", "The duck says quack."],
 ```
 
-Words must be 2–6 lowercase letters. Use emoji that iPadOS 15 can show (Emoji 13 or older)
+Words must be 1–6 lowercase letters, except the uppercase pronoun `I`. Use emoji that iPadOS 15 can show (Emoji 13 or older)
 so the picture appears on older iPads. Run the tests afterwards – they check that every
 word fits on phone, iPad and desktop screens.
 

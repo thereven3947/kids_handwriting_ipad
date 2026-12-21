@@ -1,20 +1,18 @@
-const CACHE_NAME = "little-letter-practice-v14";
-const CHINESE_CODES = [
-  "4E00", "4E8C", "4E09", "5341", "4EBA", "5927", "5C0F", "4E2D", "53E3", "5C71",
-  "6C34", "706B", "6728", "7530", "65E5", "6708", "9580", "95E8", "9CE5", "9E1F",
-];
+importScripts("./chinese.js?v=4");
+const CACHE_NAME = "little-letter-practice-v18";
+const CHINESE_CODES = self.ChinesePractice.guideCodes();
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=11",
-  "./guides.js?v=8",
+  "./styles.css?v=13",
+  "./guides.js?v=9",
   "./scoring.js?v=9",
-  "./vocabulary.js?v=10",
+  "./vocabulary.js?v=13",
   "./phonics.js?v=12",
   "./speech.js?v=17",
-  "./chinese.js?v=2",
-  "./locales.js?v=3",
-  "./app.js?v=18",
+  "./chinese.js?v=4",
+  "./locales.js?v=5",
+  "./app.js?v=21",
   "./manifest.webmanifest?v=2",
   "./icons/icon-192.png?v=2",
   "./icons/icon-192.png",

@@ -23,6 +23,7 @@
   const BASE = 1;
   const DESC = 1.4;
   const ARC_STEP_DEGREES = 6;
+  const MAX_VISIBLE_STROKES = 6;
 
   const P = (x, y) => ({ x, y });
   const same = (a, b) => Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9;
@@ -357,7 +358,7 @@
     rule(lines.desc, "rgba(90, 150, 210, 0.25)", 1.5, [4, 8]);
   }
 
-  function drawGlyphGuide(ctx, glyph, unit, badges = []) {
+  function drawGlyphGuide(ctx, glyph, unit, badges = [], focusStrokeIndex = null) {
     const trackWidth = Math.max(14, unit * 0.13);
     const badgeRadius = Math.max(10, unit * 0.075);
     const allSamples = glyph.strokes.flatMap((s) => resample(s, unit * 0.05));
@@ -383,6 +384,7 @@
 
     // Direction center lines + arrows
     glyph.strokes.forEach((stroke, index) => {
+      if (focusStrokeIndex !== null && index !== focusStrokeIndex) return;
       const color = STROKE_COLORS[index % STROKE_COLORS.length];
       if (stroke.length === 1) {
         ctx.fillStyle = color;
@@ -418,6 +420,7 @@
       p.x > outline.minX + badgeRadius && p.x < outline.maxX - badgeRadius &&
       p.y > outline.minY + badgeRadius && p.y < outline.maxY - badgeRadius;
     glyph.strokes.forEach((stroke, index) => {
+      if (focusStrokeIndex !== null && index !== focusStrokeIndex) return;
       const color = STROKE_COLORS[index % STROKE_COLORS.length];
       const start = stroke[0];
       let baseAngle = (-3 * Math.PI) / 4;
@@ -551,12 +554,13 @@
       drawHandwritingLines(ctx, layout.width, row.lines);
       const rowBadges = []; // shared so neighbouring letters' numbers do not overlap
       row.cells.forEach((cell) => {
+        const focusStrokeIndex = cell.strokes.length > MAX_VISIBLE_STROKES && Number.isInteger(options.guideStep) ? options.guideStep : null;
         if (cell.kind === "write") {
           drawWriteCell(ctx, cell, row, layout.unit);
-          if (options.retryGuides && options.retryGuides.has(cell.id)) drawGlyphGuide(ctx, cell, layout.unit, rowBadges);
+          if (options.retryGuides && options.retryGuides.has(cell.id)) drawGlyphGuide(ctx, cell, layout.unit, rowBadges, focusStrokeIndex);
         } else {
           if (options.zoneRadius) drawJudgingZone(ctx, cell, options.zoneRadius);
-          drawGlyphGuide(ctx, cell, layout.unit, rowBadges);
+          drawGlyphGuide(ctx, cell, layout.unit, rowBadges, focusStrokeIndex);
         }
         drawCellResult(ctx, cell, row, layout.unit, options.results && options.results[cell.id]);
       });
@@ -568,6 +572,7 @@
     glyphs,
     lines: { TOP, MID, BASE, DESC },
     ROW_HEIGHT,
+    MAX_VISIBLE_STROKES,
     STROKE_COLORS,
     getStrokeCount,
     boundsOf,
