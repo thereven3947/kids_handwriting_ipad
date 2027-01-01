@@ -64,6 +64,26 @@ test("a shared link restores the words without checkmarks", () => {
   }
 });
 
+test("a category adds its missing words, then removes only its own", () => {
+  const list = listOf("write", ["en", "cat", true], ["en", "sun"], ["zh-Hant", "山水"]);
+  const words = ["cat", "dog", "bee"];
+  assert.equal(T.toggleGroup(list, "en", words), 0);
+  assert.deepEqual(T.countOf(list, "en", words), { listed: 3, done: 1 });
+  assert.equal(T.toggleGroup(list, "en", words), 0);
+  assert.deepEqual(list.items.map((item) => item.word), ["sun", "山水"]);
+});
+
+test("a category that only partly fits can be undone", () => {
+  const list = T.empty("trace");
+  const words = V.words.map((entry) => entry.word);
+  T.toggleGroup(list, "en", words.slice(0, T.MAX_ITEMS - 2));
+  const tooMany = words.slice(T.MAX_ITEMS, T.MAX_ITEMS + 5);
+  assert.equal(T.toggleGroup(list, "en", tooMany), 3);
+  assert.equal(T.toggleGroup(list, "en", words.slice(-4)), 4, "no room at all");
+  assert.equal(T.toggleGroup(list, "en", tooMany), 0);
+  assert.equal(list.items.length, T.MAX_ITEMS - 2);
+});
+
 test("a full list refuses more words but still lets one be removed", () => {
   const list = T.empty("trace");
   const words = V.words.slice(0, T.MAX_ITEMS + 1).map((entry) => entry.word);

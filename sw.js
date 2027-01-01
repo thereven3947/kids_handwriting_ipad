@@ -1,19 +1,19 @@
 importScripts("./chinese.js?v=4");
-const CACHE_NAME = "little-letter-practice-v20";
+const CACHE_NAME = "little-letter-practice-v21";
 const CHINESE_CODES = self.ChinesePractice.guideCodes();
 const ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=14",
+  "./styles.css?v=15",
   "./guides.js?v=9",
   "./scoring.js?v=9",
   "./vocabulary.js?v=13",
   "./phonics.js?v=12",
   "./speech.js?v=17",
   "./chinese.js?v=4",
-  "./locales.js?v=6",
-  "./tasklist.js?v=2",
-  "./app.js?v=22",
+  "./locales.js?v=7",
+  "./tasklist.js?v=3",
+  "./app.js?v=23",
   "./manifest.webmanifest?v=2",
   "./icons/icon-192.png?v=2",
   "./icons/icon-192.png",

@@ -784,9 +784,40 @@ html[lang^="zh"] .congrats-badge h2 {
   overflow-y: auto;
 }
 
-.task-results h4 {
+.task-group,
+.task-group-words {
+  display: flex;
+  flex-wrap: wrap;
   flex-basis: 100%;
-  margin: 4px 0 0;
+  gap: 6px;
+  min-width: 0;
+}
+
+.task-group h4 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.task-category {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border-radius: 12px;
+  text-align: left;
+  white-space: normal;
+}
+
+.task-category[aria-pressed="mixed"] {
+  border-color: var(--primary-dark);
+  border-style: dashed;
+}
+
+.task-expand {
+  min-width: 44px;
+  border-radius: 12px;
 }
 
 .task-chosen:empty,

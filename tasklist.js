@@ -42,6 +42,28 @@
     return true;
   }
 
+  // How many of these words are on the list, and how many of those are done.
+  function countOf(list, language, words) {
+    const items = words.map((word) => list.items[indexOf(list, language, word)]).filter(Boolean);
+    return { listed: items.length, done: items.filter((item) => item.done).length };
+  }
+
+  // A category adds its missing words. It removes its words once they are all on the list,
+  // or when the list is full, so a category that only partly fit can be undone.
+  function removesGroup(list, language, words) {
+    const { listed } = countOf(list, language, words);
+    return listed > 0 && (listed === words.length || list.items.length >= MAX_ITEMS);
+  }
+
+  // Returns how many words did not fit.
+  function toggleGroup(list, language, words) {
+    if (removesGroup(list, language, words)) {
+      list.items = list.items.filter((item) => item.language !== language || !words.includes(item.word));
+      return 0;
+    }
+    return words.filter((word) => indexOf(list, language, word) === -1 && !toggle(list, language, word)).length;
+  }
+
   function uncheckAll(list) {
     list.items.forEach((item) => { item.done = false; });
   }
@@ -94,5 +116,5 @@
     return encode(first) === encode(second);
   }
 
-  return { MAX_ITEMS, empty, clean, indexOf, toggle, uncheckAll, counts, markDone, nextOpen, progress, encode, decode, sameTask };
+  return { MAX_ITEMS, empty, clean, indexOf, toggle, countOf, removesGroup, toggleGroup, uncheckAll, counts, markDone, nextOpen, progress, encode, decode, sameTask };
 });

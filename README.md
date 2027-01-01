@@ -50,8 +50,10 @@ No sign-up, no ads and no data leaves the device – everything runs in the brow
 
 ## Word list
 
-1. Open "For grown-ups", choose Trace, Trace + Write or Write, and tap the words for this
-   task. Change the language at the top to mix English and Chinese words.
+1. Open "For grown-ups" and choose Trace, Trace + Write or Write. Tap a category to add all
+   its words (tap again to remove them), or ▾ to pick single words. While searching, a
+   category covers only the words found. Change the language at the top to mix English and
+   Chinese words.
 2. Tap **Start**. The list appears above the writing board, for example "3 of 8 done".
 3. A word is checked off when it passes in the chosen way (Trace + Write always counts), and
    the next unfinished word opens. Tapping a word on the list opens it directly.

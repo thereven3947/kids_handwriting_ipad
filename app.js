@@ -123,6 +123,8 @@ let feedbackTimer = null;
 let feedbackVisible = false;
 let deferredPrompt = null;
 let task = T.empty();
+let taskGroups = [];
+const openTaskGroups = new Set();
 
 // ---------- Preferences ----------
 
@@ -420,8 +422,13 @@ function renderTaskChosen() {
     button.addEventListener("click", () => toggleTaskWord(item.language, item.word));
     return button;
   }));
-  taskResults.querySelectorAll("button").forEach((button) => {
+  taskResults.querySelectorAll("[data-word]").forEach((button) => {
     button.setAttribute("aria-pressed", String(T.indexOf(task, button.lang, button.dataset.word) !== -1));
+  });
+  taskGroups.forEach(({ all, count, language, words }) => {
+    const { listed } = T.countOf(task, language, words);
+    count.textContent = `${listed}/${words.length}`;
+    all.setAttribute("aria-pressed", listed === 0 ? "false" : listed === words.length ? "true" : "mixed");
   });
   document.querySelectorAll("#task-mode [data-task-mode]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.taskMode === task.mode));
@@ -435,17 +442,65 @@ function renderTaskChosen() {
 function renderTaskBuilder() {
   if (!grownUps.open) return;
   const groups = searchGroups(taskSearch.value);
-  taskResults.replaceChildren(...groups.flatMap(({ category, entries }) => [
-    textNode(`${category.icon} ${category.name}`, "h4"),
-    ...entries.map(({ entry }) => {
-      const button = taskButton({ language: state.language, word: entry.word }, "task-word");
-      button.dataset.word = entry.word;
-      button.addEventListener("click", () => toggleTaskWord(button.lang, entry.word));
-      return button;
-    }),
-  ]));
+  const searching = taskSearch.value.trim() !== "";
+  taskGroups = groups.map(({ category, entries }) => taskGroup(category, entries, searching || openTaskGroups.has(category.id)));
+  taskResults.replaceChildren(...taskGroups.map((group) => group.element));
   if (!groups.length) taskResults.append(textNode(t("noSearchResults"), "p"));
   renderTaskChosen();
+}
+
+// One category: a button for all its words, and an arrow that shows them one by one.
+// While searching, the category button covers only the words that were found.
+function taskGroup(category, entries, open) {
+  const language = state.language;
+  const words = entries.map(({ entry }) => entry.word);
+
+  const all = textNode("", "button");
+  all.type = "button";
+  all.className = "task-word task-category";
+  const count = textNode("", "span");
+  all.append(textNode(`${category.icon} ${category.name}`, "span"), count);
+  all.addEventListener("click", () => toggleTaskGroup(language, words));
+  const heading = document.createElement("h4");
+  heading.append(all);
+
+  const list = document.createElement("div");
+  list.className = "task-group-words";
+  list.append(...words.map((word) => {
+    const button = taskButton({ language, word }, "task-word");
+    button.dataset.word = word;
+    button.addEventListener("click", () => toggleTaskWord(language, word));
+    return button;
+  }));
+
+  const arrow = textNode("", "button");
+  arrow.type = "button";
+  arrow.className = "task-word task-expand";
+  arrow.setAttribute("aria-label", t("taskShowWords", { category: category.name }));
+  const show = (visible) => {
+    list.classList.toggle("hidden", !visible);
+    arrow.textContent = visible ? "▴" : "▾";
+    arrow.setAttribute("aria-expanded", String(visible));
+  };
+  arrow.addEventListener("click", () => {
+    const visible = list.classList.contains("hidden");
+    openTaskGroups[visible ? "add" : "delete"](category.id);
+    show(visible);
+  });
+  show(open);
+
+  const element = document.createElement("div");
+  element.className = "task-group";
+  element.append(heading, arrow, list);
+  return { element, all, count, language, words };
+}
+
+function toggleTaskGroup(language, words) {
+  const losesChecks = T.removesGroup(task, language, words) && T.countOf(task, language, words).done > 0;
+  if (losesChecks && !window.confirm(t("taskGroupAsk"))) return;
+  const left = T.toggleGroup(task, language, words);
+  const saved = taskChanged();
+  showTaskStatus(!saved ? t("taskNotSaved") : left ? t("taskNoRoom", { max: T.MAX_ITEMS, count: left }) : "");
 }
 
 function toggleTaskWord(language, word) {
