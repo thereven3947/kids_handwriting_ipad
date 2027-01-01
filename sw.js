@@ -1,5 +1,5 @@
 importScripts("./chinese.js?v=4");
-const CACHE_NAME = "little-letter-practice-v19";
+const CACHE_NAME = "little-letter-practice-v20";
 const CHINESE_CODES = self.ChinesePractice.guideCodes();
 const ASSETS = [
   "./",
@@ -12,7 +12,7 @@ const ASSETS = [
   "./speech.js?v=17",
   "./chinese.js?v=4",
   "./locales.js?v=6",
-  "./tasklist.js?v=1",
+  "./tasklist.js?v=2",
   "./app.js?v=22",
   "./manifest.webmanifest?v=2",
   "./icons/icon-192.png?v=2",

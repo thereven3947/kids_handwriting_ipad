@@ -41,7 +41,7 @@ No sign-up, no ads and no data leaves the device – everything runs in the brow
 - Responsive layout: sidebar + big board on iPad landscape and desktop, stacked on iPad
   portrait and phones; ink stays in place when the iPad rotates
 - Apple Pencil palm rejection, pencil/eraser tools, colors
-- Word list: a grown-up picks up to 30 words for one task; each word gets a ✅ once the
+- Word list: a grown-up picks up to 200 words for one task; each word gets a ✅ once the
   child writes it well enough (see "Word list" below)
 - "For grown-ups" panel: build the word list, show the judging zone, turn auto-check on/off, pick the voice
   and test the sound

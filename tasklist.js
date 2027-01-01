@@ -11,7 +11,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   const MODES = ["trace", "both", "write"];
   const LANGUAGES = ["en", "zh-Hant", "zh-Hans"];
-  const MAX_ITEMS = 30;
+  const MAX_ITEMS = 200;
 
   function empty(mode = "trace") {
     return { mode, items: [] };
