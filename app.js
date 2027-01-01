@@ -4,12 +4,15 @@ const V = window.Vocabulary;
 const P = window.Phonics;
 const C = window.ChinesePractice;
 const L = window.PracticeLocales;
+const T = window.TaskList;
 const Speaker = window.Speaker;
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 const STORAGE_KEY = "little-letter-practice";
+const TASK_STORAGE_KEY = "little-letter-practice-task";
 const AUTO_CHECK_DELAY = 2200;
 const FEEDBACK_TIME = 1900;
+const TASK_DONE_TIME = 4000;
 
 const HINTS = {
   trace: "Follow the numbers 1, 2, 3 and trace on the tracks.",
@@ -50,6 +53,20 @@ const rewardText = document.getElementById("reward-text");
 const showZoneInput = document.getElementById("show-zone");
 const autoCheckInput = document.getElementById("auto-check");
 const installButton = document.getElementById("install-button");
+const grownUps = document.getElementById("grown-ups");
+const taskStrip = document.getElementById("task-strip");
+const taskProgress = document.getElementById("task-progress");
+const taskWords = document.getElementById("task-words");
+const taskSearch = document.getElementById("task-search");
+const taskResults = document.getElementById("task-results");
+const taskChosenCount = document.getElementById("task-chosen-count");
+const taskChosen = document.getElementById("task-chosen");
+const taskStart = document.getElementById("task-start");
+const taskUncheck = document.getElementById("task-uncheck");
+const taskClear = document.getElementById("task-clear");
+const taskShare = document.getElementById("task-share");
+const taskLink = document.getElementById("task-link");
+const taskStatus = document.getElementById("task-status");
 
 const state = {
   language: "en",
@@ -105,6 +122,7 @@ let pendingJudgement = null;
 let feedbackTimer = null;
 let feedbackVisible = false;
 let deferredPrompt = null;
+let task = T.empty();
 
 // ---------- Preferences ----------
 
@@ -183,6 +201,29 @@ function currentRows() {
   return [{ kind: "trace", chars }];
 }
 
+function wordEntries(language) {
+  return language === "en" ? V.words : C.entries("word", language);
+}
+
+// Words of the current language that match the search, grouped by category.
+function searchGroups(query) {
+  const indexedEntries = wordEntries(state.language).map((entry, index) => ({ entry, index }));
+  const categories = state.language === "en" ? V.categories : C.wordCategories(state.language);
+  const alternateLanguage = state.language === "zh-Hant" ? "zh-Hans" : "zh-Hant";
+  const alternateEntries = state.language === "en" ? [] : C.entries("word", alternateLanguage);
+  const alternateCategories = state.language === "en" ? [] : C.wordCategories(alternateLanguage);
+  const alternateCategoryNames = new Map(alternateCategories.map((category) => [category.id, category.name]));
+  const keywords = V.searchKeywords(query, [...categories, ...alternateCategories].flatMap((category) => [category.name, ...(category.searchNames || [])]));
+  return categories.map((category) => ({
+    category,
+    entries: indexedEntries.filter(({ entry, index }) =>
+      entry.category === category.id && V.matchesSearch(entry, keywords, [
+        category.name, category.id, ...(category.searchNames || []), ...(state.language === "en" ? [] : [entry.sentence, alternateEntries[index].word, alternateCategoryNames.get(category.id)]),
+      ])
+    ),
+  })).filter((group) => group.entries.length);
+}
+
 function populatePicker() {
   itemSelect.innerHTML = "";
   const isWord = state.kind === "word";
@@ -192,22 +233,7 @@ function populatePicker() {
   previousButton.disabled = false;
   nextButton.disabled = false;
   if (isWord) {
-    const entries = state.language === "en" ? V.words : C.entries("word", state.language);
-    const indexedEntries = entries.map((entry, index) => ({ entry, index }));
-    const categories = state.language === "en" ? V.categories : C.wordCategories(state.language);
-    const alternateLanguage = state.language === "zh-Hant" ? "zh-Hans" : "zh-Hant";
-    const alternateEntries = state.language === "en" ? [] : C.entries("word", alternateLanguage);
-    const alternateCategories = state.language === "en" ? [] : C.wordCategories(alternateLanguage);
-    const alternateCategoryNames = new Map(alternateCategories.map((category) => [category.id, category.name]));
-    const keywords = V.searchKeywords(wordSearch.value, [...categories, ...alternateCategories].flatMap((category) => [category.name, ...(category.searchNames || [])]));
-    const groups = categories.map((category) => ({
-      category,
-      entries: indexedEntries.filter(({ entry, index }) =>
-        entry.category === category.id && V.matchesSearch(entry, keywords, [
-          category.name, category.id, ...(category.searchNames || []), ...(state.language === "en" ? [] : [entry.sentence, alternateEntries[index].word, alternateCategoryNames.get(category.id)]),
-        ])
-      ),
-    })).filter((group) => group.entries.length);
+    const groups = searchGroups(wordSearch.value);
     filteredWordIndices = groups.flatMap((group) => group.entries.map(({ index }) => index));
     const currentIndex = state.language === "en" ? state.wordIndex : state.chineseIndex;
     const hasCurrent = filteredWordIndices.includes(currentIndex);
@@ -278,6 +304,192 @@ function updatePrompt() {
   document.querySelectorAll("#mode-toggle [data-mode]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.mode === state.mode));
   });
+  renderTaskStrip();
+}
+
+// ---------- The grown-up's word list ----------
+
+function isKnownWord(language, word) {
+  return wordEntries(language).some((entry) => entry.word === word);
+}
+
+function loadTask() {
+  try {
+    task = T.clean(JSON.parse(localStorage.getItem(TASK_STORAGE_KEY)), isKnownWord);
+  } catch (error) {
+    task = T.empty();
+  }
+}
+
+function saveTask() {
+  try {
+    localStorage.setItem(TASK_STORAGE_KEY, JSON.stringify(task));
+    return true;
+  } catch (error) {
+    // Private browsing can block storage; the list still works until the page closes.
+    return false;
+  }
+}
+
+function taskButton(item, className) {
+  const entry = wordEntries(item.language).find((candidate) => candidate.word === item.word);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  button.lang = item.language;
+  button.textContent = `${entry.picture} ${entry.word}`;
+  return button;
+}
+
+// The child's view: every word on the list, with a check once it is done.
+function renderTaskStrip() {
+  const { done, total, complete } = T.progress(task);
+  taskStrip.classList.toggle("hidden", total === 0);
+  taskStrip.classList.toggle("complete", complete);
+  taskProgress.textContent = complete ? `🎉 ${t("taskAllDone")}` : `📋 ${t("taskProgress", { done, total })}`;
+  let currentButton = null;
+  taskWords.replaceChildren(...task.items.map((item) => {
+    const button = taskButton(item, "task-word");
+    if (item.done) {
+      button.classList.add("done");
+      button.textContent += " ✅";
+      button.setAttribute("aria-label", t("taskWordDone", { word: item.word }));
+    }
+    if (state.kind === "word" && item.language === state.language && item.word === currentWord().word) {
+      button.setAttribute("aria-current", "true");
+      currentButton = button;
+    }
+    button.addEventListener("click", () => {
+      if (!feedbackVisible && !languageSelect.disabled) openTaskWord(item);
+    });
+    return button;
+  }));
+  if (currentButton) {
+    taskWords.scrollLeft = currentButton.offsetLeft - (taskWords.clientWidth - currentButton.offsetWidth) / 2;
+  }
+}
+
+async function openTaskWord(item) {
+  if (item.language !== state.language && !(await setLanguage(item.language))) return;
+  const index = wordEntries(item.language).findIndex((entry) => entry.word === item.word);
+  state.kind = "word";
+  state.mode = task.mode;
+  if (item.language === "en") state.wordIndex = index;
+  else state.chineseIndex = index;
+  wordSearch.value = "";
+  populatePicker();
+  startFresh();
+}
+
+function startTask() {
+  const first = T.nextOpen(task);
+  if (first) openTaskWord(first);
+}
+
+// Checks the current word off. Returns null when the list has no say in what comes next,
+// otherwise { next }, where next is null once the whole list has just been finished.
+function checkOffWord() {
+  if (state.kind !== "word" || !T.counts(task, state.mode)) return null;
+  const { word } = currentWord();
+  if (T.indexOf(task, state.language, word) === -1) return null;
+  const justDone = T.markDone(task, state.language, word, state.mode);
+  if (justDone) taskChanged();
+  const next = T.nextOpen(task, state.language, word);
+  return next || justDone ? { next } : null;
+}
+
+// Saves and redraws the list. Returns false when the device could not save it.
+function taskChanged() {
+  const saved = saveTask();
+  renderTaskStrip();
+  renderTaskChosen();
+  return saved;
+}
+
+function showTaskStatus(message) {
+  taskStatus.textContent = message;
+}
+
+function renderTaskChosen() {
+  const { done, total, complete } = T.progress(task);
+  taskChosenCount.textContent = t("taskChosen", { count: total, max: T.MAX_ITEMS });
+  taskChosen.replaceChildren(...task.items.map((item) => {
+    const button = taskButton(item, "task-word");
+    button.textContent += " ✕";
+    button.setAttribute("aria-label", t("taskRemove", { word: item.word }));
+    button.addEventListener("click", () => toggleTaskWord(item.language, item.word));
+    return button;
+  }));
+  taskResults.querySelectorAll("button").forEach((button) => {
+    button.setAttribute("aria-pressed", String(T.indexOf(task, button.lang, button.dataset.word) !== -1));
+  });
+  document.querySelectorAll("#task-mode [data-task-mode]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.taskMode === task.mode));
+  });
+  taskStart.disabled = total === 0 || complete;
+  taskUncheck.disabled = done === 0;
+  taskClear.disabled = total === 0;
+  taskShare.disabled = total === 0;
+}
+
+function renderTaskBuilder() {
+  if (!grownUps.open) return;
+  const groups = searchGroups(taskSearch.value);
+  taskResults.replaceChildren(...groups.flatMap(({ category, entries }) => [
+    textNode(`${category.icon} ${category.name}`, "h4"),
+    ...entries.map(({ entry }) => {
+      const button = taskButton({ language: state.language, word: entry.word }, "task-word");
+      button.dataset.word = entry.word;
+      button.addEventListener("click", () => toggleTaskWord(button.lang, entry.word));
+      return button;
+    }),
+  ]));
+  if (!groups.length) taskResults.append(textNode(t("noSearchResults"), "p"));
+  renderTaskChosen();
+}
+
+function toggleTaskWord(language, word) {
+  if (!T.toggle(task, language, word)) {
+    showTaskStatus(t("taskFull", { max: T.MAX_ITEMS }));
+    return;
+  }
+  showTaskStatus(taskChanged() ? "" : t("taskNotSaved"));
+}
+
+// Takes over a shared list. Opening the same link again keeps the checkmarks.
+function importTask(text) {
+  const shared = T.decode(text, isKnownWord);
+  if (!shared) return null;
+  if (!T.sameTask(shared, task)) task = shared;
+  return { saved: taskChanged() };
+}
+
+function openTaskLink() {
+  const imported = importTask(window.location.hash);
+  if (!imported) return;
+  // Once saved, drop the list from the address so a reload cannot undo later changes.
+  if (imported.saved) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  startTask();
+}
+
+async function shareTask() {
+  const link = `${window.location.origin}${window.location.pathname}#${T.encode(task)}`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: t("taskTitle"), url: link });
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(link);
+    showTaskStatus(t("taskCopied"));
+  } catch (error) {
+    taskLink.value = link;
+    taskLink.select();
+    showTaskStatus(t("taskCopyByHand"));
+  }
 }
 
 // ---------- Canvas sizing and drawing ----------
@@ -530,7 +742,13 @@ function showFeedback(judgement) {
   const results = Object.values(judgement.cells);
   const hasPassed = results.some((result) => result.state === "pass");
   const hasRetry = results.some((result) => result.state === "retry");
-  if (judgement.passed) {
+  const taskStep = judgement.passed ? checkOffWord() : null;
+  const taskFinished = Boolean(taskStep && !taskStep.next);
+  if (taskFinished) {
+    rewardStars.textContent = "🎉🏆🎉";
+    rewardTitle.textContent = t("taskAllDone");
+    rewardText.textContent = t("taskAllDoneText", { count: task.items.length });
+  } else if (judgement.passed) {
     rewardStars.textContent = "⭐".repeat(Math.max(1, judgement.stars));
     rewardTitle.textContent = t(judgement.stars >= 3 ? "amazing" : judgement.stars === 2 ? "great" : "good");
     rewardText.textContent = successMessage();
@@ -552,13 +770,12 @@ function showFeedback(judgement) {
     setTimeout(() => {
       congratsOverlay.classList.add("hidden");
       feedbackVisible = false;
-      if (judgement.passed) {
-        step(1);
-      } else {
-        keepOnlyPassedInk(judgement);
-      }
+      if (!judgement.passed) keepOnlyPassedInk(judgement);
+      else if (taskFinished) startFresh();
+      else if (taskStep) openTaskWord(taskStep.next);
+      else step(1);
     }, 250);
-  }, FEEDBACK_TIME);
+  }, taskFinished ? TASK_DONE_TIME : FEEDBACK_TIME);
 }
 
 // After "Almost!", keep the boxes that were right and clear the rest.
@@ -615,6 +832,33 @@ function setKind(kind) {
   state.chineseIndex = 0;
   populatePicker();
   startFresh();
+}
+
+async function setLanguage(language) {
+  languageSelect.disabled = true;
+  try {
+    if (language !== "en") {
+      promptHint.textContent = L.text(language, "loading");
+      await C.loadGuides(G.glyphs);
+    }
+    Speaker.stop();
+    showSpeechStatus("");
+    state.language = language;
+    state.chineseIndex = 0;
+    languageSelect.value = language;
+    populateVoices(Speaker.voices());
+    populatePicker();
+    startFresh();
+    showTaskStatus("");
+    renderTaskBuilder();
+    return true;
+  } catch (error) {
+    languageSelect.value = state.language;
+    promptHint.textContent = L.text(language, "loadFailed");
+    return false;
+  } finally {
+    languageSelect.disabled = false;
+  }
 }
 
 function setMode(mode) {
@@ -814,28 +1058,7 @@ wordSearchClear.addEventListener("click", () => {
   populatePicker();
   wordSearch.focus();
 });
-languageSelect.addEventListener("change", async () => {
-  const language = languageSelect.value;
-  languageSelect.disabled = true;
-  try {
-    if (language !== "en") {
-      promptHint.textContent = L.text(language, "loading");
-      await C.loadGuides(G.glyphs);
-    }
-    Speaker.stop();
-    showSpeechStatus("");
-    state.language = language;
-    state.chineseIndex = 0;
-    populateVoices(Speaker.voices());
-    populatePicker();
-    startFresh();
-  } catch (error) {
-    languageSelect.value = state.language;
-    promptHint.textContent = L.text(language, "loadFailed");
-  } finally {
-    languageSelect.disabled = false;
-  }
-});
+languageSelect.addEventListener("change", () => setLanguage(languageSelect.value));
 itemSelect.addEventListener("change", () => {
   if (!itemSelect.value) return;
   const index = Number(itemSelect.value);
@@ -882,6 +1105,37 @@ autoCheckInput.addEventListener("change", () => {
   savePreferences();
 });
 
+grownUps.addEventListener("toggle", renderTaskBuilder);
+taskSearch.addEventListener("input", renderTaskBuilder);
+document.querySelectorAll("#task-mode [data-task-mode]").forEach((button) => {
+  button.addEventListener("click", () => {
+    task.mode = button.dataset.taskMode;
+    taskChanged();
+  });
+});
+taskStart.addEventListener("click", () => {
+  grownUps.open = false;
+  window.scrollTo(0, 0);
+  startTask();
+});
+taskUncheck.addEventListener("click", () => {
+  T.uncheckAll(task);
+  taskChanged();
+});
+taskClear.addEventListener("click", () => {
+  if (!window.confirm(t("taskClearAsk"))) return;
+  task = T.empty(task.mode);
+  taskChanged();
+  showTaskStatus("");
+});
+taskShare.addEventListener("click", shareTask);
+document.getElementById("task-use-link").addEventListener("click", () => {
+  const imported = importTask(taskLink.value);
+  if (imported) taskLink.value = "";
+  showTaskStatus(t(!imported ? "taskBadLink" : imported.saved ? "taskReady" : "taskNotSaved"));
+});
+window.addEventListener("hashchange", openTaskLink);
+
 let resizeFrame = null;
 const onResize = () => {
   cancelAnimationFrame(resizeFrame);
@@ -914,6 +1168,7 @@ window.addEventListener("appinstalled", () => {
 async function initialize() {
   registerServiceWorker();
   loadPreferences();
+  loadTask();
   applyUrlOptions();
   if (state.language !== "en") {
     try {
@@ -934,6 +1189,7 @@ async function initialize() {
   setColor(state.color);
   updatePrompt();
   refreshLayout({ keepInk: false });
+  openTaskLink();
 }
 
 initialize();

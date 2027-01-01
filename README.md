@@ -41,10 +41,29 @@ No sign-up, no ads and no data leaves the device – everything runs in the brow
 - Responsive layout: sidebar + big board on iPad landscape and desktop, stacked on iPad
   portrait and phones; ink stays in place when the iPad rotates
 - Apple Pencil palm rejection, pencil/eraser tools, colors
-- "For grown-ups" panel: show the judging zone, turn auto-check on/off, pick the voice
+- Word list: a grown-up picks up to 30 words for one task; each word gets a ✅ once the
+  child writes it well enough (see "Word list" below)
+- "For grown-ups" panel: build the word list, show the judging zone, turn auto-check on/off, pick the voice
   and test the sound
 - Remembers the last letter/word, mode and settings
 - Installable as a web app on iPad via Home Screen
+
+## Word list
+
+1. Open "For grown-ups", choose Trace, Trace + Write or Write, and tap the words for this
+   task. Change the language at the top to mix English and Chinese words.
+2. Tap **Start**. The list appears above the writing board, for example "3 of 8 done".
+3. A word is checked off when it passes in the chosen way (Trace + Write always counts), and
+   the next unfinished word opens. Tapping a word on the list opens it directly.
+
+The list and its checkmarks stay on the device, also after a restart, until **Uncheck all**
+or **Clear list** is tapped. Nothing is uploaded and no account is needed.
+
+**Share link** puts the words, without checkmarks, in a link for another device. The words
+are after the `#`, a part of the address that browsers do not send to the server. Opening a
+link replaces the list on that device; opening the same list again keeps its checkmarks.
+On iPad, links open in Safari, which keeps its own storage: for the Home Screen app, copy the
+link and paste it under "For grown-ups" there.
 
 ## How drawings are judged
 
@@ -165,12 +184,14 @@ http://localhost:8000
 - `locales.js` – bilingual traditional and simplified Chinese interface text
 - `phonics.js` – letter sounds with picture words
 - `speech.js` – picks an English voice and plays speech reliably
+- `tasklist.js` – the grown-up's word list: checkmarks, saving format and share links
 - `app.js` – drawing, modes and app behavior
 - `manifest.webmanifest` – app installation metadata
 - `sw.js` – offline cache support
 - `tests/guides.test.js` – checks every letter track and the sheet layouts
 - `tests/scoring.test.js` – checks the judging (lenient for real tracing, rejects wrong letters) and the word list
 - `tests/phonics.test.js` – checks the letter sounds
+- `tests/tasklist.test.js` – checks the word list and its share links
 - `tests/simulate.js` – simulated child handwriting used by the tests
 - `tests/gallery.html` – visual gallery of all letter guides
 

@@ -12,7 +12,7 @@
     />
     <link rel="manifest" href="./manifest.webmanifest?v=2" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png?v=2" />
-    <link rel="stylesheet" href="./styles.css?v=13" />
+    <link rel="stylesheet" href="./styles.css?v=14" />
     <title>Little Letter Practice</title>
   </head>
   <body>
@@ -74,6 +74,10 @@
       </section>
 
       <section class="board" aria-label="Writing board" data-i18n-aria="board">
+        <div id="task-strip" class="task-strip hidden" role="group" aria-label="Word list" data-i18n-aria="taskTitle">
+          <span id="task-progress" class="task-progress" role="status"></span>
+          <div id="task-words" class="task-words"></div>
+        </div>
         <div class="board-surface" id="board-surface">
           <canvas id="guide-canvas" aria-hidden="true"></canvas>
           <canvas id="practice-canvas" aria-label="Handwriting practice area" data-i18n-aria="board"></canvas>
@@ -108,8 +112,35 @@
           <button class="swatch" data-color="#8E24AA" style="background:#8E24AA" type="button" aria-label="Purple pen" data-i18n-aria="purplePen"></button>
         </div>
 
-        <details class="grown-ups">
+        <details id="grown-ups" class="grown-ups">
           <summary data-i18n="grownups">For grown-ups</summary>
+          <section class="task-builder" aria-labelledby="task-title">
+            <h3 id="task-title" data-i18n="taskTitle">Word list</h3>
+            <p data-i18n="taskHelp">Tap words to add them to the list.</p>
+            <div class="segmented" id="task-mode" role="group" aria-label="How to practice" data-i18n-aria="practiceMode">
+              <button type="button" data-task-mode="trace" aria-pressed="true" data-i18n="trace">Trace</button>
+              <button type="button" data-task-mode="both" aria-pressed="false" data-i18n="both">Trace + Write</button>
+              <button type="button" data-task-mode="write" aria-pressed="false" data-i18n="write">Write</button>
+            </div>
+            <div class="word-search-box">
+              <span aria-hidden="true">🔎</span>
+              <input id="task-search" type="search" autocomplete="off" autocapitalize="off" enterkeyhint="search" placeholder="Word or category" aria-label="Search words or categories" data-i18n-placeholder="searchPlaceholder" data-i18n-aria="searchWords" />
+            </div>
+            <div id="task-results" class="task-results" role="group" aria-label="Words" data-i18n-aria="words"></div>
+            <strong id="task-chosen-count"></strong>
+            <div id="task-chosen" class="task-chosen"></div>
+            <div class="task-actions">
+              <button id="task-start" type="button" class="tool-button primary" data-i18n="taskStart">Start</button>
+              <button id="task-uncheck" type="button" class="tool-button" data-i18n="taskUncheck">Uncheck all</button>
+              <button id="task-clear" type="button" class="tool-button" data-i18n="taskClear">Clear list</button>
+              <button id="task-share" type="button" class="tool-button" data-i18n="taskShare">Share link</button>
+            </div>
+            <div class="task-actions">
+              <input id="task-link" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a list link" aria-label="Paste a list link" data-i18n-placeholder="taskPaste" data-i18n-aria="taskPaste" />
+              <button id="task-use-link" type="button" class="tool-button" data-i18n="taskUse">Use list</button>
+            </div>
+            <p id="task-status" class="task-status" role="status"></p>
+          </section>
           <label><input type="checkbox" id="show-zone" /> <span data-i18n="showZone">Show the judging zone around the tracks</span></label>
           <label><input type="checkbox" id="auto-check" checked /> <span data-i18n="autoCheck">Check automatically when my child stops drawing</span></label>
           <div class="voice-row">
@@ -136,7 +167,8 @@
     <script src="./phonics.js?v=12"></script>
     <script src="./speech.js?v=17"></script>
     <script src="./chinese.js?v=4"></script>
-    <script src="./locales.js?v=5"></script>
-    <script src="./app.js?v=21"></script>
+    <script src="./locales.js?v=6"></script>
+    <script src="./tasklist.js?v=1"></script>
+    <script src="./app.js?v=22"></script>
   </body>
 </html>
